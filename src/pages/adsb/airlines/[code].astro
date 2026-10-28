@@ -44,11 +44,26 @@ interface PlaneTypeStat {
   sightings_count: number;
 }
 
+interface AirlineRouteStat {
+  origin_icao: string;
+  origin_code: string;
+  origin_name: string;
+  origin_lat: number | null;
+  origin_lon: number | null;
+  dest_icao: string;
+  dest_code: string;
+  dest_name: string;
+  dest_lat: number | null;
+  dest_lon: number | null;
+  flight_count: number;
+}
+
 let airline: AirlineDetails | null = null;
 let totalFlights = 0;
 let totalUniqueAirframes = 0;
 let topAirports: TopAirportStat[] = [];
 let planeTypes: PlaneTypeStat[] = [];
+let airlineRoutes: AirlineRouteStat[] = [];
 
 if (db) {
   try {
@@ -131,6 +146,37 @@ if (db) {
         .all<PlaneTypeStat>();
 
       planeTypes = planeRows.results || [];
+
+      // 5. Unique routes flown by this airline
+      const routeRows = await db
+        .prepare(`
+          SELECT 
+            a.origin AS origin_icao,
+            COALESCE(apo.iata, a.origin) AS origin_code,
+            COALESCE(apo.name, a.origin) AS origin_name,
+            apo.lat AS origin_lat,
+            apo.lon AS origin_lon,
+            a.destination AS dest_icao,
+            COALESCE(apd.iata, a.destination) AS dest_code,
+            COALESCE(apd.name, a.destination) AS dest_name,
+            apd.lat AS dest_lat,
+            apd.lon AS dest_lon,
+            COUNT(*) AS flight_count
+          FROM aircraft_seen a
+          JOIN airports apo ON a.origin = apo.icao
+          JOIN airports apd ON a.destination = apd.icao
+          WHERE a.airline = ?
+            AND a.origin IS NOT NULL
+            AND a.destination IS NOT NULL
+            AND apo.lat IS NOT NULL
+            AND apd.lat IS NOT NULL
+          GROUP BY a.origin, a.destination
+          ORDER BY flight_count DESC
+        `)
+        .bind(iata)
+        .all<AirlineRouteStat>();
+
+      airlineRoutes = routeRows.results || [];
     }
   } catch (err) {
     console.error("Error querying airline details:", err);
@@ -158,6 +204,13 @@ if (db) {
     { type: "B738", model: "Boeing 737-800", unique_aircraft: 136, sightings_count: 883 },
     { type: "E75L", model: "Embraer 175", unique_aircraft: 178, sightings_count: 766 },
   ];
+  airlineRoutes = [
+    { origin_icao: "KORD", origin_code: "ORD", origin_name: "Chicago O'Hare International", origin_lat: 41.9742, origin_lon: -87.9073, dest_icao: "KMCI", dest_code: "MCI", dest_name: "Kansas City International", dest_lat: 39.2976, dest_lon: -94.7139, flight_count: 475 },
+    { origin_icao: "KORD", origin_code: "ORD", origin_name: "Chicago O'Hare International", origin_lat: 41.9742, origin_lon: -87.9073, dest_icao: "KLAX", dest_code: "LAX", dest_name: "Los Angeles International", dest_lat: 33.9425, dest_lon: -118.408, flight_count: 311 },
+    { origin_icao: "KORD", origin_code: "ORD", origin_name: "Chicago O'Hare International", origin_lat: 41.9742, origin_lon: -87.9073, dest_icao: "KPHX", dest_code: "PHX", dest_name: "Phoenix Sky Harbor", dest_lat: 33.4343, dest_lon: -112.012, flight_count: 269 },
+    { origin_icao: "KDEN", origin_code: "DEN", origin_name: "Denver International", origin_lat: 39.8617, origin_lon: -104.673, dest_icao: "KORD", dest_code: "ORD", dest_name: "Chicago O'Hare International", dest_lat: 41.9742, dest_lon: -87.9073, flight_count: 242 },
+    { origin_icao: "KEWR", origin_code: "EWR", origin_name: "Newark Liberty International", origin_lat: 40.6925, origin_lon: -74.1687, dest_icao: "KDEN", dest_code: "DEN", dest_name: "Denver International", dest_lat: 39.8617, dest_lon: -104.673, flight_count: 234 },
+  ];
 }
 
 const displayCode = airline?.iata || airline?.icao || rawCode;
@@ -171,30 +224,25 @@ function getAirlineLogo(iata: string | undefined | null) {
 }
 const logoSrc = getAirlineLogo(airline?.iata);
 
-// Prepare top flight routes for AdsbMap if Quad Cities / home receiver or hubs are connected
-// We can display routes between the top airport and the other top airports
-const topHub = topAirports[0];
-const mapRoutes = (topHub && topHub.lat != null && topHub.lon != null)
-  ? topAirports
-      .slice(1)
-      .filter((ap) => ap.lat != null && ap.lon != null)
-      .map((ap) => ({
-        origin: {
-          lat: topHub.lat!,
-          lng: topHub.lon!,
-          name: topHub.name,
-          code: topHub.code,
-        },
-        destination: {
-          lat: ap.lat!,
-          lng: ap.lon!,
-          name: ap.name,
-          code: ap.code,
-        },
-        flight: `${ap.count} flights`,
-        airline: airline?.name || displayCode,
-      }))
-  : [];
+// Prepare unique flight routes for AdsbMap
+const mapRoutes = airlineRoutes
+  .filter((r) => r.origin_lat != null && r.origin_lon != null && r.dest_lat != null && r.dest_lon != null)
+  .map((r) => ({
+    origin: {
+      lat: r.origin_lat!,
+      lng: r.origin_lon!,
+      name: r.origin_name,
+      code: r.origin_code,
+    },
+    destination: {
+      lat: r.dest_lat!,
+      lng: r.dest_lon!,
+      name: r.dest_name,
+      code: r.dest_code,
+    },
+    flight: `${r.flight_count} flights`,
+    airline: airline?.name || displayCode,
+  }));
 ---
 
 <Layout title={airline ? `${airline.name} (${displayCode}) - ADSB Tracker` : "Airline Not Found - ADSB Tracker"}>
@@ -263,38 +311,38 @@ const mapRoutes = (topHub && topHub.lat != null && topHub.lon != null)
         <div class="content-container">
           <div class="stats-grid">
             <div class="stat-card card">
-              <div class="stat-label">TOTAL FLIGHTS TRACKED</div>
+              <div class="stat-label">Total Flights Tracked</div>
               <div class="stat-value">{totalFlights.toLocaleString()}</div>
               <div class="stat-sub">Recorded by local receiver</div>
             </div>
 
             <div class="stat-card card">
-              <div class="stat-label">UNIQUE AIRFRAMES</div>
+              <div class="stat-label">Unique Airplanes</div>
               <div class="stat-value">{totalUniqueAirframes.toLocaleString()}</div>
               <div class="stat-sub">Distinct aircraft (hex addresses)</div>
             </div>
 
             <div class="stat-card card">
-              <div class="stat-label">AIRCRAFT TYPES</div>
+              <div class="stat-label">Aircraft Types</div>
               <div class="stat-value">{planeTypes.length.toLocaleString()}</div>
               <div class="stat-sub">Distinct models/type codes</div>
             </div>
 
             <div class="stat-card card">
-              <div class="stat-label">TOP AIRPORT</div>
+              <div class="stat-label">Top Airport</div>
               <div class="stat-value">{topAirports[0]?.code ?? "—"}</div>
               <div class="stat-sub">{topAirports[0]?.name ?? "No data"}</div>
             </div>
           </div>
         </div>
 
-        <!-- Connection Map Section if hubs are present -->
+        <!-- Connection Map Section for unique routes -->
         {mapRoutes.length > 0 && (
           <div class="content-container map-section">
             <div class="map-wrapper card">
               <div class="map-header">
-                <h2>Top Flight Corridors</h2>
-                <p class="section-desc">Key route corridors tracked for {airline.name} originating or terminating at {topHub.name} ({topHub.code}).</p>
+                <h2>Unique Routes Flown</h2>
+                <p class="section-desc">Great Circle routes recorded for {airline.name} ({mapRoutes.length.toLocaleString()} unique {mapRoutes.length === 1 ? 'route' : 'routes'}).</p>
               </div>
               <div class="map-inner">
                 <AdsbMap client:only="react" routes={mapRoutes} />
