@@ -134,7 +134,15 @@ const maxModelCount = topModels[0]?.[1] ?? 1;
 
     <div class="content-container">
       <div class="section-header">
-        <h2>{flights.length} Flights Tracked</h2>
+        <div class="header-titles">
+          <h2><span id="flights-count">{flights.length}</span> Flights Tracked</h2>
+          <div id="airline-filter-badge" class="filter-badge" style="display: none;">
+            <span>Filtered by: <strong id="filter-airline-name"></strong></span>
+            <button id="clear-airline-filter" class="clear-filter-btn" type="button" aria-label="Clear filter" title="Clear filter">
+              &times;
+            </button>
+          </div>
+        </div>
         
         <div class="archive-nav">
           <span class="date-badge">{badgeDate}</span>
@@ -210,19 +218,24 @@ const maxModelCount = topModels[0]?.[1] ?? 1;
 
               <!-- Airlines -->
               <div class="summary-col">
-                <h3 class="col-title">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21 4 19 2c-2-2-4-2-5.5-.5L10 5 1.8 6.2c-.5.1-.9.5-.8 1.1l.2.8c.1.5.5.9 1 1l2.7.3 3.5 6.1c.2.3.6.5 1 .4l.9-.2c.5-.1.9-.5.8-1l-.4-2.7L14 9l1.2 7.8c.1.5.5.9 1 .8l.9-.2c.4-.1.7-.4.7-.8z"/></svg>
-                  Airlines
-                </h3>
+                <div class="col-title-row">
+                  <h3 class="col-title">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21 4 19 2c-2-2-4-2-5.5-.5L10 5 1.8 6.2c-.5.1-.9.5-.8 1.1l.2.8c.1.5.5.9 1 1l2.7.3 3.5 6.1c.2.3.6.5 1 .4l.9-.2c.5-.1.9-.5.8-1l-.4-2.7L14 9l1.2 7.8c.1.5.5.9 1 .8l.9-.2c.4-.1.7-.4.7-.8z"/></svg>
+                    Airlines
+                  </h3>
+                  <button id="reset-airline-filter" class="reset-filter-link" type="button" style="display: none;">
+                    Reset
+                  </button>
+                </div>
                 <div class="airline-bars">
                   {airlineBreakdown.map(([name, count]) => (
-                    <div class="airline-bar-row">
+                    <button type="button" class="airline-bar-row" data-airline-btn={name} title={`Filter by ${name}`}>
                       <span class="airline-name">{name}</span>
                       <div class="bar-track">
                         <div class="bar-fill" style={`width: ${Math.round((count / maxAirlineCount) * 100)}%`}></div>
                       </div>
                       <span class="airline-count">{count}</span>
-                    </div>
+                    </button>
                   ))}
                 </div>
               </div>
@@ -281,6 +294,7 @@ const maxModelCount = topModels[0]?.[1] ?? 1;
                   destination_code_iata={flight.data.destination_code_iata}
                   destination_name={flight.data.destination_name}
                   destination_city={flight.data.destination_city}
+                  airlineFilterName={flight.data.operated_by || flight.data.airline || "Unknown"}
                 />
               ))
             ) : (
@@ -295,10 +309,107 @@ const maxModelCount = topModels[0]?.[1] ?? 1;
             )
           }
         </div>
+        <div id="no-filter-results" class="empty-state" style="display: none;">
+          <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" fill="none"/><path d="M88,224l24-24V176l24-24,48,72,24-24-32-88,33-31A24,24,0,0,0,175,47L144,80,56,48,32,72l72,48L80,144H56L32,168l40,16Z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="16"/></svg></span>
+          <p>No flights found for this airline.</p>
+        </div>
       </div>
     </div>
   </main>
 </Layout>
+
+<script>
+  function setupAirlineFilter() {
+    let currentFilter: string | null = null;
+    const airlineButtons = document.querySelectorAll<HTMLButtonElement>('[data-airline-btn]');
+    const flightRows = document.querySelectorAll<HTMLElement>('.adsb-row-container[data-airline]');
+    const countDisplay = document.getElementById('flights-count');
+    const badge = document.getElementById('airline-filter-badge');
+    const badgeName = document.getElementById('filter-airline-name');
+    const clearBtn = document.getElementById('clear-airline-filter');
+    const resetBtn = document.getElementById('reset-airline-filter');
+    const noResults = document.getElementById('no-filter-results');
+    const totalFlights = flightRows.length;
+
+    function applyFilter(airlineName: string | null) {
+      currentFilter = airlineName;
+      let visibleCount = 0;
+
+      // Update button active state
+      airlineButtons.forEach((btn) => {
+        const btnAirline = btn.getAttribute('data-airline-btn');
+        if (currentFilter && btnAirline === currentFilter) {
+          btn.classList.add('is-active');
+        } else {
+          btn.classList.remove('is-active');
+        }
+      });
+
+      // Filter rows
+      flightRows.forEach((row) => {
+        const rowAirline = row.getAttribute('data-airline');
+        if (!currentFilter || rowAirline === currentFilter) {
+          row.style.display = '';
+          visibleCount++;
+        } else {
+          row.style.display = 'none';
+        }
+      });
+
+      // Update counts and badge
+      if (countDisplay) {
+        countDisplay.textContent = currentFilter ? visibleCount.toString() : totalFlights.toString();
+      }
+
+      if (badge && badgeName) {
+        if (currentFilter) {
+          badgeName.textContent = currentFilter;
+          badge.style.display = 'inline-flex';
+        } else {
+          badge.style.display = 'none';
+        }
+      }
+
+      if (resetBtn) {
+        resetBtn.style.display = currentFilter ? 'inline-flex' : 'none';
+      }
+
+      if (noResults) {
+        noResults.style.display = (currentFilter && visibleCount === 0) ? 'block' : 'none';
+      }
+
+      // Notify map component
+      window.dispatchEvent(
+        new CustomEvent('adsb:airlineFilter', {
+          detail: { airline: currentFilter },
+        })
+      );
+    }
+
+    airlineButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const airline = btn.getAttribute('data-airline-btn');
+        if (currentFilter === airline) {
+          applyFilter(null);
+        } else {
+          applyFilter(airline);
+        }
+      });
+    });
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => applyFilter(null));
+    }
+
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => applyFilter(null));
+    }
+  }
+
+  // Support initial load and Astro client transitions if used
+  setupAirlineFilter();
+  document.addEventListener('astro:page-load', setupAirlineFilter);
+</script>
 
 <style>
   /* Breadcrumbs */
@@ -369,6 +480,32 @@ const maxModelCount = topModels[0]?.[1] ?? 1;
 
     @media (max-width: 600px) {
       padding: var(--space-4);
+    }
+  }
+
+  .col-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 var(--space-4);
+
+    .col-title {
+      margin: 0;
+    }
+
+    .reset-filter-link {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--color-primary, #2563eb);
+      cursor: pointer;
+      text-decoration: underline;
+
+      &:hover {
+        opacity: 0.8;
+      }
     }
   }
 
@@ -470,6 +607,33 @@ const maxModelCount = topModels[0]?.[1] ?? 1;
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 10px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-xs, 4px);
+    padding: 3px 6px;
+    margin: -3px -6px;
+    cursor: pointer;
+    text-align: left;
+    font-family: inherit;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+
+    &:hover {
+      background: var(--color-bg-muted);
+    }
+
+    &.is-active {
+      background: rgba(37, 99, 235, 0.08);
+      border-color: rgba(37, 99, 235, 0.3);
+
+      .airline-name {
+        color: var(--color-primary, #2563eb);
+        font-weight: 700;
+      }
+
+      .bar-track .bar-fill {
+        background: var(--color-primary, #2563eb);
+      }
+    }
 
     .airline-name {
       font-size: 0.85rem;
@@ -581,10 +745,50 @@ const maxModelCount = topModels[0]?.[1] ?? 1;
     gap: var(--space-4);
     flex-wrap: wrap;
 
+    .header-titles {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      flex-wrap: wrap;
+    }
+
     h2 {
       margin: 0;
       font-size: 1.5rem;
       font-weight: 700;
+    }
+
+    .filter-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      background: rgba(37, 99, 235, 0.1);
+      color: var(--color-primary, #2563eb);
+      border: 1px solid rgba(37, 99, 235, 0.25);
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+      font-weight: 500;
+
+      strong {
+        font-weight: 700;
+      }
+
+      .clear-filter-btn {
+        background: none;
+        border: none;
+        font-size: 1.1rem;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0;
+        margin-left: 2px;
+        color: currentColor;
+        opacity: 0.7;
+
+        &:hover {
+          opacity: 1;
+        }
+      }
     }
   }
 

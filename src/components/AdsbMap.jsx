@@ -1,6 +1,6 @@
 import { MapContainer, TileLayer } from "react-leaflet";
 import { useMap } from "react-leaflet/hooks";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 // Convert degrees to radians and back
 function toRad(deg) {
@@ -134,17 +134,29 @@ function RoutesLayer({ routes }) {
 }
 
 export default function AdsbMap({ routes }) {
+  const [airlineFilter, setAirlineFilter] = useState(null);
+
+  useEffect(() => {
+    function handleFilter(e) {
+      setAirlineFilter(e.detail?.airline || null);
+    }
+    window.addEventListener("adsb:airlineFilter", handleFilter);
+    return () => window.removeEventListener("adsb:airlineFilter", handleFilter);
+  }, []);
+
   if (!routes || routes.length === 0) return null;
 
-  const validRoutes = routes.filter(
+  const filteredRoutes = airlineFilter
+    ? routes.filter((r) => (r.airline || "Unknown") === airlineFilter)
+    : routes;
+
+  const validRoutes = filteredRoutes.filter(
     (r) =>
       r.origin?.lat != null &&
       r.origin?.lng != null &&
       r.destination?.lat != null &&
       r.destination?.lng != null
   );
-
-  if (validRoutes.length === 0) return null;
 
   return (
     <MapContainer

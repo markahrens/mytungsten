@@ -19,6 +19,7 @@ const {
   destination_name,
   destination_city,
   airline_code_iata,
+  airlineFilterName,
 } = Astro.props;
 
 const iataCode = airline_code_iata || (airline && airline.length === 2 ? airline.toUpperCase() : null);
@@ -29,9 +30,10 @@ const matchedLogoKey = iataCode ? Object.keys(logoModules).find((path) => path.e
 const logoSrc = matchedLogoKey ? logoModules[matchedLogoKey].default.src : null;
 
 const airlineDisplayName = operated_by || owner || operator;
+const filterAirline = airlineFilterName || operated_by || airline || "Unknown";
 ---
 
-<div class="adsb-row-container">
+<div class="adsb-row-container" data-airline={filterAirline}>
   <div class="adsb-row card">
     <!-- Route details (Origin -> Destination) -->
     <div class="route-col">
