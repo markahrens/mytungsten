@@ -12,12 +12,5 @@
       "enabled": true,
       "invocation_logs": true
     }
-  },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "adsb_v3",
-      "database_id": "7a7651c5-7f37-4509-adea-83fd713845e7"
-    }
-  ]
+  }
 }
