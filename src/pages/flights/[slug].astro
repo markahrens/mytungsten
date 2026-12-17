@@ -6,6 +6,7 @@ import DetailPass from "../../components/DetailPass.astro";
 import FlightCard from "../../components/FlightCard.astro";
 import TripMap from '../../components/LeafletTrip.jsx';
 import { getAllFlights, slugForFlight, getAirlineInfo, getAirportInfo } from "../../lib/db";
+import { getFlightTrack } from "../../lib/kml";
 
 export async function getStaticPaths() {
   const flights = getAllFlights();
@@ -197,7 +198,7 @@ if (dept_gate_actual && arrival_gate_actual) {
       <section class="map-section">
         <h3 class="eyebrow">Flight Path</h3>
         <div class="map-wrapper card card--interactive">
-          <TripMap client:only="react" stops={stops} />
+          <TripMap client:only="react" stops={stops} track={getFlightTrack(slug)} />
         </div>
       </section>
     </div>

@@ -2,16 +2,23 @@ import { MapContainer, Marker, TileLayer, Popup } from "react-leaflet";
 import { useMap } from 'react-leaflet/hooks'
 import "leaflet-arc";
 
-export default function Leaflet(stops) {
+export default function Leaflet({ stops, track }) {
   const bounds = L.latLngBounds();
-  stops.stops.forEach(s => {
+  stops.forEach(s => {
     bounds.extend([s.lat, s.lng]);
-  })
+  });
+  if (track?.length) {
+    track.forEach(pt => bounds.extend(pt));
+  }
   function TripArc() {
     const map = useMap();
-    if ( stops.stops.length > 1) {
-      for (let i = 0; i < stops.stops.length - 1; i++) {
-        L.Polyline.Arc([stops.stops[i].lat, stops.stops[i].lng], [stops.stops[i+1].lat, stops.stops[i+1].lng], {color: '#0369a1',
+    if (track?.length > 1) {
+      L.polyline(track, { color: '#0369a1' }).addTo(map);
+      return null;
+    }
+    if (stops.length > 1) {
+      for (let i = 0; i < stops.length - 1; i++) {
+        L.Polyline.Arc([stops[i].lat, stops[i].lng], [stops[i+1].lat, stops[i+1].lng], {color: '#0369a1',
         vertices: 200}).addTo(map);
       }
     }
@@ -19,7 +26,7 @@ export default function Leaflet(stops) {
   }
   function TripMarkers() {
     const locationCoords = new Array();
-    stops.stops.forEach(loc => {
+    stops.forEach(loc => {
       locationCoords.push({
         'coords':[loc.lat,loc.lng],
         'name':loc.name,
